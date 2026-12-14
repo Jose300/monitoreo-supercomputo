@@ -3,11 +3,6 @@
 @section('title', 'Iniciar Sesión')
 
 @section('content')
-<div class="text-center mb-4">
-    <a href="." class="navbar-brand navbar-brand-autodark d-inline-block">
-        @include('components.logo', ['type' => 'login'])
-    </a>
-</div>
 <div class="card card-md border-0 shadow-sm">
     <div class="card-body">
         <h2 class="h2 text-center mb-4">Ingresa a tu cuenta</h2>
