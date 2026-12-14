@@ -18,9 +18,19 @@ Route::middleware('auth')->group(function () {
 
     // Monitoreo de Supercómputos
     Route::prefix('supercomputos')->name('supercomputos.')->group(function () {
+        Route::post('/', [App\Http\Controllers\SupercomputoController::class, 'store'])
+            ->middleware('permission:crear-supercomputo')->name('store');
         Route::get('/{slug}', [App\Http\Controllers\SupercomputoController::class, 'show'])->name('show');
-        Route::post('/{slug}/poll', [App\Http\Controllers\SupercomputoController::class, 'poll'])->name('poll');
-        Route::post('/{slug}/simulate', [App\Http\Controllers\SupercomputoController::class, 'simulate'])->name('simulate');
+        Route::put('/{slug}', [App\Http\Controllers\SupercomputoController::class, 'update'])
+            ->middleware('permission:editar-supercomputo')->name('update');
+        Route::delete('/{slug}', [App\Http\Controllers\SupercomputoController::class, 'destroy'])
+            ->middleware('permission:eliminar-supercomputo')->name('destroy');
+        Route::post('/{slug}/poll', [App\Http\Controllers\SupercomputoController::class, 'poll'])
+            ->middleware('permission:consultar-supercomputo')->name('poll');
+        Route::post('/{slug}/ping', [App\Http\Controllers\SupercomputoController::class, 'ping'])
+            ->middleware('permission:validar-conexion-supercomputo')->name('ping');
+        Route::post('/{slug}/simulate', [App\Http\Controllers\SupercomputoController::class, 'simulate'])
+            ->middleware('permission:simular-supercomputo')->name('simulate');
     });
 
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
@@ -57,6 +67,10 @@ Route::middleware('auth')->group(function () {
         Route::get('/sistema', [App\Http\Controllers\Config\SystemInfoController::class, 'index'])
             ->name('sistema.index')
             ->middleware('can:ver-sistema');
+
+        // Gestión de Supercómputos
+        Route::get('/supercomputos', [App\Http\Controllers\SupercomputoController::class, 'index'])
+            ->name('config.supercomputos.index');
 
         // Identidad del Sistema (Logos, Favicon y Nombre)
         Route::prefix('identidad')->name('identidad.')->group(function () {

@@ -13,12 +13,16 @@
         </div>
         <div class="col-auto ms-auto d-print-none">
             <div class="btn-list">
+                @can('consultar-supercomputo')
                 <button type="button" class="btn btn-success" id="btn-poll-machine">
                     <i class="ti ti-refresh me-1"></i> Consultar Ahora
                 </button>
+                @endcan
+                @can('simular-supercomputo')
                 <button type="button" class="btn btn-success" id="btn-simulate-machine">
                     <i class="ti ti-flask me-1"></i> Simular Datos
                 </button>
+                @endcan
             </div>
         </div>
     </div>
@@ -51,6 +55,23 @@
                 <div class="w-100 text-center border-top pt-2 mt-2">
                     <div class="text-muted small fw-bold">SUPERCOMPUTO · IP {{ $machine->ip_address }}</div>
                     <div class="h3 mb-1 mt-1 d-flex align-items-center justify-content-center gap-2">
+                        @php
+                            $pingBtnClass = match($machine->status) {
+                                'online' => 'btn-success',
+                                'warning' => 'btn-warning',
+                                default => 'btn-danger',
+                            };
+                            $pingBtnIcon = match($machine->status) {
+                                'online' => 'ti-wifi',
+                                'warning' => 'ti-plug-connected',
+                                default => 'ti-wifi-off',
+                            };
+                        @endphp
+                        @can('validar-conexion-supercomputo')
+                        <button type="button" class="btn {{ $pingBtnClass }} btn-sm px-2 py-1" id="btn-ping-machine" title="Validar conexión con {{ $machine->name }}">
+                            <i class="ti {{ $pingBtnIcon }}"></i>
+                        </button>
+                        @endcan
                         {{ $machine->name }}
                         @if($machine->status === 'online')
                             <span class="badge bg-success-lt">En línea</span>
@@ -88,7 +109,7 @@
                                 $disks = $latestMetric->disks ?? [];
                                 $healthy = collect($disks)->where('health', 'Saludable')->count();
                             @endphp
-                            {{ $healthy }} saludables / {{ count($disks) }} detectados
+                            {{ $healthy }} particiones saludables / {{ count($disks) }} detectadas
                         </div>
                     </div>
                 </div>
@@ -269,8 +290,14 @@
 
     <div class="col-lg-5">
         <div class="card">
-            <div class="card-header" style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);">
+            <div class="card-header d-flex justify-content-between align-items-center" style="background: linear-gradient(135deg, #f8fafc 0%, #e2e8f0 100%);">
                 <h3 class="card-title text-dark"><i class="ti ti-user-check me-2 text-purple"></i>Usuarios Activos</h3>
+                @php
+                    $hasRdp = collect($activeUsers)->contains(fn($u) => stripos($u['session'] ?? '', 'rdp') !== false);
+                @endphp
+                @if(!$hasRdp)
+                    <span class="badge bg-secondary-lt">Sin conexión RDP</span>
+                @endif
             </div>
             <div class="table-responsive">
                 <table class="table table-vcenter card-table">
@@ -286,7 +313,16 @@
                         @forelse($activeUsers as $u)
                         <tr>
                             <td><strong>{{ $u['username'] ?? '-' }}</strong></td>
-                            <td class="text-muted">{{ $u['session'] ?? '-' }}</td>
+                            <td class="text-muted">
+                                {{ $u['session'] ?? '-' }}
+                                @if(stripos($u['session'] ?? '', 'rdp') !== false)
+                                    <span class="badge bg-azure-lt ms-1">Escritorio Remoto</span>
+                                @elseif(stripos($u['session'] ?? '', 'console') !== false)
+                                    <span class="badge bg-secondary-lt ms-1">Local</span>
+                                @else
+                                    <span class="badge bg-secondary-lt ms-1">Sin RDP</span>
+                                @endif
+                            </td>
                             <td>
                                 <span class="badge bg-success-lt">{{ $u['state'] ?? 'Active' }}</span>
                             </td>
@@ -377,6 +413,140 @@ document.addEventListener('DOMContentLoaded', function () {
             }
         } catch (err) {
             Swal.fire({ icon: 'error', title: 'Error', text: 'Error de comunicación con el servidor.' });
+        }
+    });
+
+    document.getElementById('btn-ping-machine')?.addEventListener('click', async function () {
+        Swal.fire({
+            title: 'Validando conexión con {{ $machine->name }}...',
+            text: 'Haciendo ping a {{ $machine->ip_address }}',
+            allowOutsideClick: false,
+            didOpen: () => Swal.showLoading()
+        });
+
+        try {
+            const res = await fetch("{{ route('supercomputos.ping', $machine->slug) }}", {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Accept': 'application/json' }
+            });
+            const data = await res.json();
+            const p = data.ping || {};
+
+            if (data.ok) {
+                const portInfo = data.validated_port
+                    ? `<strong>Validación alternativa (Ping bloqueado):</strong> Puerto ${data.validated_port} (RDP) Abierto<br>`
+                    : `<strong>Latencia:</strong> ${p.latency_ms ?? '--'} ms · <strong>Jitter:</strong> ${p.jitter_ms ?? '--'} ms · <strong>Pérdida:</strong> ${p.packet_loss ?? 0}%<br>`;
+
+                Swal.fire({
+                    icon: data.agent_online ? 'success' : 'warning',
+                    title: data.agent_online ? 'Conexión exitosa' : 'Equipo alcanzable (sin agente)',
+                    html: `<strong>IP:</strong> {{ $machine->ip_address }}<br>` +
+                          portInfo +
+                          `<strong>Agente (puerto {{ $machine->agent_port }}):</strong> ${data.agent_online ? 'Activo' : 'Inactivo'}`,
+                    confirmButtonText: 'Aceptar'
+                }).then(() => window.location.reload());
+            } else {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Sin conexión',
+                    text: 'El equipo {{ $machine->name }} ({{ $machine->ip_address }}) no responde al ping.',
+                    confirmButtonText: 'Entendido'
+                }).then(() => window.location.reload());
+            }
+        } catch (err) {
+            Swal.fire({ icon: 'error', title: 'Error', text: 'Error al validar la conexión.' });
+        }
+    });
+
+    document.getElementById('btn-create-machine')?.addEventListener('click', async function () {
+        const { value: formValues } = await Swal.fire({
+            title: 'Agregar Nuevo Equipo',
+            html: `
+                <div class="text-start">
+                    <label class="form-label">Nombre del Equipo</label>
+                    <input id="swal-new-name" class="form-control mb-2" placeholder="Ej: EINSTEIN">
+                    <label class="form-label">Dirección IP</label>
+                    <input id="swal-new-ip" class="form-control mb-2" placeholder="Ej: 192.168.88.11">
+                    <label class="form-label">Puerto del Agente</label>
+                    <input id="swal-new-port" type="number" class="form-control" value="9100">
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Crear Equipo',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#2fb344',
+            cancelButtonColor: '#d63939',
+            preConfirm: () => {
+                const name = document.getElementById('swal-new-name').value.trim();
+                const ip = document.getElementById('swal-new-ip').value.trim();
+                const port = document.getElementById('swal-new-port').value || 9100;
+                if (!name || !ip) {
+                    Swal.showValidationMessage('Nombre e IP son obligatorios');
+                    return false;
+                }
+                return { name, ip_address: ip, agent_port: port };
+            }
+        });
+
+        if (formValues) {
+            const res = await fetch("{{ route('supercomputos.store') }}", {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify(formValues)
+            });
+            const data = await res.json();
+            if (data.ok) {
+                Swal.fire({ icon: 'success', title: 'Equipo creado', text: 'Se generó el menú y su permiso automáticamente.', confirmButtonColor: '#2fb344' })
+                    .then(() => window.location.href = data.redirect);
+            } else {
+                Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'No se pudo crear el equipo.', confirmButtonColor: '#2fb344' });
+            }
+        }
+    });
+
+    document.getElementById('btn-edit-machine')?.addEventListener('click', async function () {
+        const { value: formValues } = await Swal.fire({
+            title: 'Editar {{ $machine->name }}',
+            html: `
+                <div class="text-start">
+                    <label class="form-label">Nombre del Equipo</label>
+                    <input id="swal-edit-name" class="form-control mb-2" value="{{ $machine->name }}">
+                    <label class="form-label">Dirección IP</label>
+                    <input id="swal-edit-ip" class="form-control mb-2" value="{{ $machine->ip_address }}">
+                    <label class="form-label">Puerto del Agente</label>
+                    <input id="swal-edit-port" type="number" class="form-control" value="{{ $machine->agent_port }}">
+                </div>
+            `,
+            showCancelButton: true,
+            confirmButtonText: 'Guardar Cambios',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: '#2fb344',
+            cancelButtonColor: '#d63939',
+            preConfirm: () => {
+                const name = document.getElementById('swal-edit-name').value.trim();
+                const ip = document.getElementById('swal-edit-ip').value.trim();
+                const port = document.getElementById('swal-edit-port').value || 9100;
+                if (!name || !ip) {
+                    Swal.showValidationMessage('Nombre e IP son obligatorios');
+                    return false;
+                }
+                return { name, ip_address: ip, agent_port: port };
+            }
+        });
+
+        if (formValues) {
+            const res = await fetch("{{ route('supercomputos.update', $machine->slug) }}", {
+                method: 'PUT',
+                headers: { 'X-CSRF-TOKEN': csrfToken, 'Content-Type': 'application/json', 'Accept': 'application/json' },
+                body: JSON.stringify(formValues)
+            });
+            const data = await res.json();
+            if (data.ok) {
+                Swal.fire({ icon: 'success', title: 'Equipo actualizado', confirmButtonColor: '#2fb344' })
+                    .then(() => window.location.reload());
+            } else {
+                Swal.fire({ icon: 'error', title: 'Error', text: data.message || 'No se pudo actualizar.', confirmButtonColor: '#2fb344' });
+            }
         }
     });
 

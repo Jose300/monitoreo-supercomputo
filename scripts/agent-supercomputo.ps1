@@ -58,18 +58,28 @@ while ($listener.IsListening) {
         if ($quser) {
             $quser | Select-Object -Skip 1 | ForEach-Object {
                 $parts = ($_ -replace '\s{2,}', '|').Split('|')
-                if ($parts.Count -ge 4) {
+                if ($parts.Count -ge 5) {
                     $users += @{
                         username = $parts[0].Trim('> ')
                         session = $parts[1]
                         state = $parts[3]
                         idle_time = $parts[4]
                     }
+                } elseif ($parts.Count -eq 4) {
+                    $users += @{
+                        username = $parts[0].Trim('> ')
+                        session = "Desconectado"
+                        state = $parts[2]
+                        idle_time = $parts[3]
+                    }
                 }
             }
         }
 
+        $physicalDisksCount = @(Get-CimInstance Win32_DiskDrive).Count
+
         $payload = @{
+            physical_disks_count = $physicalDisksCount
             disks = @($disks)
             ram_total_gb = $ramTotal
             ram_used_gb = $ramUsed

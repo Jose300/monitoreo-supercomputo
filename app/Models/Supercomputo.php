@@ -13,6 +13,7 @@ class Supercomputo extends Model
         'slug',
         'ip_address',
         'agent_port',
+        'description',
         'status',
         'last_seen_at',
     ];

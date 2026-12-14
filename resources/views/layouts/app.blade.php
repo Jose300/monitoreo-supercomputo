@@ -171,25 +171,23 @@
                             </a>
                         </li>
                         @php
-                            $sidebarMachines = [
-                                ['slug' => 'lovelace', 'name' => 'LOVELACE', 'ip' => '192.168.88.8', 'color' => '#2fb344'],
-                                ['slug' => 'hayford',  'name' => 'HAYFORD',  'ip' => '192.168.90.10', 'color' => '#0ea5e9'],
-                                ['slug' => 'turing',   'name' => 'TURING',   'ip' => '192.168.88.9', 'color' => '#f59f00'],
-                                ['slug' => 'humboldt', 'name' => 'HUMBOLDT', 'ip' => '192.168.88.10', 'color' => '#ae3ec9'],
-                            ];
+                            $sidebarMachines = \App\Models\Supercomputo::orderBy('id')->get();
+                            $palette = ['#2fb344', '#0ea5e9', '#f59f00', '#ae3ec9', '#206bc4', '#d63939'];
                         @endphp
-                        @foreach($sidebarMachines as $sm)
-                        <li class="nav-item {{ request()->is('supercomputos/' . $sm['slug']) ? 'active' : '' }}">
-                            <a class="nav-link" href="{{ route('supercomputos.show', $sm['slug']) }}">
+                        @foreach($sidebarMachines as $idx => $sm)
+                        @can('ver-supercomputo-' . $sm->slug)
+                        <li class="nav-item {{ request()->is('supercomputos/' . $sm->slug) ? 'active' : '' }}">
+                            <a class="nav-link" href="{{ route('supercomputos.show', $sm->slug) }}">
                                 <span class="nav-link-icon">
-                                    <i class="ti ti-device-desktop-analytics" style="color: {{ $sm['color'] }} !important;"></i>
+                                    <i class="ti ti-device-desktop-analytics" style="color: {{ $palette[$idx % count($palette)] }} !important;"></i>
                                 </span>
                                 <span class="nav-link-title">
-                                    {{ $sm['name'] }}
-                                    <small class="d-block text-muted" style="font-size: 0.7rem; line-height: 1;">{{ $sm['ip'] }}</small>
+                                    {{ $sm->name }}
+                                    <small class="d-block text-muted" style="font-size: 0.7rem; line-height: 1;">{{ $sm->ip_address }}</small>
                                 </span>
                             </a>
                         </li>
+                        @endcan
                         @endforeach
                         <li class="nav-item {{ request()->is('perfil*') ? 'active' : '' }}">
                             <a class="nav-link" href="{{ route('perfil.index') }}">
@@ -199,7 +197,7 @@
                                 <span class="nav-link-title">Mi Perfil</span>
                             </a>
                         </li>
-                        @canany(['ver-usuarios', 'ver-roles', 'ver-permisos', 'ver-identidad', 'ver-auditoria', 'ver-logs', 'ver-sistema', 'ver-conexiones'])
+                        @canany(['ver-usuarios', 'ver-roles', 'ver-permisos', 'ver-identidad', 'ver-auditoria', 'ver-logs', 'ver-sistema', 'ver-conexiones', 'crear-supercomputo', 'editar-supercomputo', 'eliminar-supercomputo'])
                         <li class="nav-item dropdown {{ request()->is('configuracion*') ? 'active' : '' }}">
                             <a class="nav-link dropdown-toggle" href="#navbar-config" data-bs-toggle="dropdown" data-bs-auto-close="false" role="button" aria-expanded="false">
                                 <span class="nav-link-icon">
@@ -210,6 +208,14 @@
                             <div class="dropdown-menu {{ request()->is('configuracion*') ? 'show' : '' }}">
                                 <div class="dropdown-menu-columns">
                                     <div class="dropdown-menu-column">
+                                        @canany(['crear-supercomputo', 'editar-supercomputo', 'eliminar-supercomputo'])
+                                        <a class="dropdown-item {{ request()->is('configuracion/supercomputos*') ? 'active' : '' }}" href="{{ route('config.supercomputos.index') }}">
+                                            <span class="nav-link-icon d-md-none d-lg-inline-block me-2">
+                                                <i class="ti ti-server" style="color: #2fb344 !important;"></i>
+                                            </span>
+                                            <span class="nav-link-title">Supercómputos</span>
+                                        </a>
+                                        @endcanany
                                         @can('ver-usuarios')
                                         <a class="dropdown-item {{ request()->is('configuracion/usuarios*') ? 'active' : '' }}" href="{{ route('usuarios.index') }}">
                                             <span class="nav-link-icon d-md-none d-lg-inline-block me-2">

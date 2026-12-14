@@ -7,13 +7,23 @@ use App\Models\SupercomputoMetric;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Spatie\Permission\Models\Permission;
+use Spatie\Permission\Models\Role;
 
 class SupercomputoController extends Controller
 {
+    public function index(): View
+    {
+        $machines = Supercomputo::orderBy('id')->get();
+        return view('config.supercomputos.index', compact('machines'));
+    }
+
     public function show(string $slug): View
     {
         $machine = Supercomputo::where('slug', $slug)->firstOrFail();
+        abort_unless(auth()->user()->can('ver-supercomputo-' . $machine->slug), 403);
         $latestMetric = $machine->latestMetric;
         $history = $machine->metrics()
             ->latest()
@@ -23,6 +33,69 @@ class SupercomputoController extends Controller
             ->values();
 
         return view('supercomputos.show', compact('machine', 'latestMetric', 'history'));
+    }
+
+    public function store(Request $request): JsonResponse
+    {
+        $data = $request->validate([
+            'name' => 'required|string|max:50|unique:supercomputos,name',
+            'ip_address' => 'required|ip',
+            'agent_port' => 'nullable|integer|min:1|max:65535',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $slug = Str::slug($data['name']);
+        $machine = Supercomputo::create([
+            'name' => strtoupper($data['name']),
+            'slug' => $slug,
+            'ip_address' => $data['ip_address'],
+            'agent_port' => $data['agent_port'] ?? 9100,
+            'description' => $data['description'] ?? null,
+            'status' => 'offline',
+        ]);
+
+        $perm = Permission::firstOrCreate(
+            ['name' => 'ver-supercomputo-' . $slug, 'guard_name' => 'web'],
+            ['module' => 'Supercómputos', 'description' => 'Ver menú y monitoreo de ' . $machine->name]
+        );
+        foreach (Role::all() as $role) {
+            $role->givePermissionTo($perm);
+        }
+
+        return response()->json([
+            'ok' => true,
+            'redirect' => route('supercomputos.show', $slug),
+            'machine' => $machine,
+        ]);
+    }
+
+    public function update(Request $request, string $slug): JsonResponse
+    {
+        $machine = Supercomputo::where('slug', $slug)->firstOrFail();
+        $data = $request->validate([
+            'name' => 'required|string|max:50|unique:supercomputos,name,' . $machine->id,
+            'ip_address' => 'required|ip',
+            'agent_port' => 'nullable|integer|min:1|max:65535',
+            'description' => 'nullable|string|max:255',
+        ]);
+
+        $machine->update([
+            'name' => strtoupper($data['name']),
+            'ip_address' => $data['ip_address'],
+            'agent_port' => $data['agent_port'] ?? 9100,
+            'description' => $data['description'] ?? null,
+        ]);
+
+        return response()->json(['ok' => true, 'machine' => $machine]);
+    }
+
+    public function destroy(string $slug): JsonResponse
+    {
+        $machine = Supercomputo::where('slug', $slug)->firstOrFail();
+        Permission::where('name', 'ver-supercomputo-' . $machine->slug)->delete();
+        $machine->delete();
+
+        return response()->json(['ok' => true, 'redirect' => route('dashboard')]);
     }
 
     public function poll(string $slug): JsonResponse
@@ -57,7 +130,7 @@ class SupercomputoController extends Controller
 
             $metric = SupercomputoMetric::create([
                 'supercomputo_id' => $machine->id,
-                'disks_count' => count($disks),
+                'disks_count' => (int) ($agentData['physical_disks_count'] ?? count($disks)),
                 'disks' => $disks,
                 'ram_total_gb' => $ramTotal,
                 'ram_used_gb' => $ramUsed,
@@ -189,6 +262,51 @@ class SupercomputoController extends Controller
             'ok' => true,
             'machine' => $machine->fresh(),
             'metric' => $metric,
+        ]);
+    }
+
+    public function ping(string $slug): JsonResponse
+    {
+        $machine = Supercomputo::where('slug', $slug)->firstOrFail();
+        $pingStats = $this->pingHost($machine->ip_address);
+
+        $rdpOpen = false;
+        if (!$pingStats['reachable']) {
+            $fp = @fsockopen($machine->ip_address, 3389, $errno, $errstr, 2);
+            if ($fp) {
+                $rdpOpen = true;
+                fclose($fp);
+            }
+        }
+
+        $reachable = $pingStats['reachable'] || $rdpOpen;
+
+        $agentOnline = false;
+        if ($reachable) {
+            try {
+                $res = Http::timeout(2)->get("http://{$machine->ip_address}:{$machine->agent_port}/metrics");
+                $agentOnline = $res->successful();
+            } catch (\Throwable $e) {
+                $agentOnline = false;
+            }
+        }
+
+        $status = $agentOnline
+            ? ($this->determineNetworkStatus($pingStats['latency_ms'], $pingStats['jitter_ms'], $pingStats['packet_loss']) === 'fluctuating' ? 'warning' : 'online')
+            : ($reachable ? 'warning' : 'offline');
+
+        $machine->update([
+            'status' => $status,
+            'last_seen_at' => $reachable ? now() : $machine->last_seen_at,
+        ]);
+
+        return response()->json([
+            'ok' => $reachable,
+            'rdp_open' => $rdpOpen,
+            'validated_port' => $rdpOpen ? 3389 : null,
+            'agent_online' => $agentOnline,
+            'ping' => $pingStats,
+            'machine' => $machine->fresh(),
         ]);
     }
 
