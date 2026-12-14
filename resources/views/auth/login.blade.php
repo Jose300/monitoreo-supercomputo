@@ -5,11 +5,14 @@
 @section('content')
 <div class="card card-md border-0 shadow-sm">
     <div class="card-body">
-        <h2 class="h2 text-center mb-4">Ingresa a tu cuenta</h2>
+        <div class="text-center mb-1">
+            <h1 class="h2 text-primary fw-bold mb-1">Sistema de Monitoreo Supercómputos</h1>
+        </div>
+        <h2 class="h4 text-muted fw-bold text-center mb-4">Ingresa a tu cuenta</h2>
         <form action="{{ route('login') }}" method="post" autocomplete="on" id="login-form" novalidate>
             @csrf
             <div class="mb-3">
-                <label class="form-label" for="email">Correo Electrónico</label>
+                <label class="form-label fw-bold" for="email">Correo Electrónico</label>
                 <input type="email" 
                        name="email" 
                        id="email" 
@@ -24,7 +27,7 @@
                 @enderror
             </div>
             <div class="mb-2">
-                <label class="form-label" for="password">
+                <label class="form-label fw-bold" for="password">
                     Contraseña
                     {{-- <span class="form-label-description">
                         <a href="./forgot-password.html">Olvidé mi contraseña</a>
