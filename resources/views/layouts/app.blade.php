@@ -170,6 +170,27 @@
                                 <span class="nav-link-title">Inicio</span>
                             </a>
                         </li>
+                        @php
+                            $sidebarMachines = [
+                                ['slug' => 'lovelace', 'name' => 'LOVELACE', 'ip' => '192.168.88.8', 'color' => '#2fb344'],
+                                ['slug' => 'hayford',  'name' => 'HAYFORD',  'ip' => '192.168.90.10', 'color' => '#0ea5e9'],
+                                ['slug' => 'turing',   'name' => 'TURING',   'ip' => '192.168.88.9', 'color' => '#f59f00'],
+                                ['slug' => 'humboldt', 'name' => 'HUMBOLDT', 'ip' => '192.168.88.10', 'color' => '#ae3ec9'],
+                            ];
+                        @endphp
+                        @foreach($sidebarMachines as $sm)
+                        <li class="nav-item {{ request()->is('supercomputos/' . $sm['slug']) ? 'active' : '' }}">
+                            <a class="nav-link" href="{{ route('supercomputos.show', $sm['slug']) }}">
+                                <span class="nav-link-icon">
+                                    <i class="ti ti-device-desktop-analytics" style="color: {{ $sm['color'] }} !important;"></i>
+                                </span>
+                                <span class="nav-link-title">
+                                    {{ $sm['name'] }}
+                                    <small class="d-block text-muted" style="font-size: 0.7rem; line-height: 1;">{{ $sm['ip'] }}</small>
+                                </span>
+                            </a>
+                        </li>
+                        @endforeach
                         <li class="nav-item {{ request()->is('perfil*') ? 'active' : '' }}">
                             <a class="nav-link" href="{{ route('perfil.index') }}">
                                 <span class="nav-link-icon">

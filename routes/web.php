@@ -16,6 +16,13 @@ Route::middleware('auth')->group(function () {
         return view('dashboard');
     })->name('dashboard');
 
+    // Monitoreo de Supercómputos
+    Route::prefix('supercomputos')->name('supercomputos.')->group(function () {
+        Route::get('/{slug}', [App\Http\Controllers\SupercomputoController::class, 'show'])->name('show');
+        Route::post('/{slug}/poll', [App\Http\Controllers\SupercomputoController::class, 'poll'])->name('poll');
+        Route::post('/{slug}/simulate', [App\Http\Controllers\SupercomputoController::class, 'simulate'])->name('simulate');
+    });
+
     Route::post('/logout', [LoginController::class, 'logout'])->name('logout');
 
     // Perfil de usuario
