@@ -7,8 +7,8 @@
 
     // Dimensiones condicionadas estrictas para garantizar proporciones perfectas
     $isLogin = ($type === 'login');
-    $maxHeight = $maxHeight ?? ($isLogin ? '110px' : '42px');
-    $maxWidth  = $maxWidth  ?? ($isLogin ? '340px' : '185px');
+    $maxHeight = $maxHeight ?? ($isLogin ? '80px' : '42px');
+    $maxWidth  = $maxWidth  ?? ($isLogin ? '260px' : '185px');
     $iconSize  = $isLogin ? '50px' : '36px';
     $svgSize   = $isLogin ? '34' : '24';
     $fontSize  = $isLogin ? 'fs-1' : 'h2';
