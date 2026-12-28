@@ -78,8 +78,30 @@ while ($listener.IsListening) {
 
         $physicalDisksCount = @(Get-CimInstance Win32_DiskDrive).Count
 
+        # Hardware: CPU, GPU y Tipo RAM
+        $cpu = Get-CimInstance Win32_Processor | Select-Object -First 1
+        $cpuInfo = if ($cpu) { "$($cpu.Name.Trim()) ($($cpu.NumberOfCores) núcleos)" } else { $null }
+
+        $gpu = Get-CimInstance Win32_VideoController | Where-Object { $_.Name -notmatch "Basic|Microsoft" } | Select-Object -First 1
+        if (-not $gpu) { $gpu = Get-CimInstance Win32_VideoController | Select-Object -First 1 }
+        $gpuInfo = if ($gpu) {
+            $vramGb = if ($gpu.AdapterRAM -gt 0) { [math]::Round($gpu.AdapterRAM / 1GB, 0) } else { 0 }
+            if ($vramGb -gt 0) { "$($gpu.Name.Trim()) ($vramGb GB)" } else { $gpu.Name.Trim() }
+        } else { $null }
+
+        $mem = Get-CimInstance Win32_PhysicalMemory | Select-Object -First 1
+        $ramType = switch ($mem.SMBIOSMemoryType) {
+            24 { "DDR3" }
+            26 { "DDR4" }
+            34 { "DDR5" }
+            default { $null }
+        }
+
         $payload = @{
             physical_disks_count = $physicalDisksCount
+            cpu_info = $cpuInfo
+            gpu_info = $gpuInfo
+            ram_type = $ramType
             disks = @($disks)
             ram_total_gb = $ramTotal
             ram_used_gb = $ramUsed

@@ -13,6 +13,12 @@
         </div>
         <div class="col-auto ms-auto d-print-none">
             <div class="btn-list">
+                <button type="button" class="btn btn-warning" data-bs-toggle="modal" data-bs-target="#modal-alerts">
+                    <i class="ti ti-alert-triangle me-1"></i> Alertas
+                    @if($alerts->count() > 0)
+                        <span class="badge bg-white text-warning ms-1">{{ $alerts->count() }}</span>
+                    @endif
+                </button>
                 @can('consultar-supercomputo')
                 <button type="button" class="btn btn-success" id="btn-poll-machine">
                     <i class="ti ti-refresh me-1"></i> Consultar Ahora
@@ -86,6 +92,23 @@
                     @endif
                     <div class="text-muted small">
                         Última actualización: {{ $machine->last_seen_at ? $machine->last_seen_at->diffForHumans() : 'Sin registros aún' }}
+                    </div>
+                    <div class="text-start border-top pt-2 mt-2 small">
+                        <div class="mb-2">
+                            <i class="ti ti-cpu text-azure me-1"></i>
+                            <strong class="text-dark">Procesador:</strong>
+                            <span class="badge bg-azure-lt text-wrap text-start mt-1">{{ $machine->cpu_info ?? 'Sin detectar' }}</span>
+                        </div>
+                        <div class="mb-2">
+                            <i class="ti ti-device-gamepad-2 text-green me-1"></i>
+                            <strong class="text-dark">Gráfica:</strong>
+                            <span class="badge bg-green-lt text-wrap text-start mt-1">{{ $machine->gpu_info ?? 'Sin detectar' }}</span>
+                        </div>
+                        <div>
+                            <i class="ti ti-server-2 text-purple me-1"></i>
+                            <strong class="text-dark">Tipo RAM:</strong>
+                            <span class="badge bg-purple-lt">{{ $machine->ram_type ?? 'Sin detectar' }}</span>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -339,12 +362,91 @@
         </div>
     </div>
 </div>
+<!-- Modal de Alertas y Errores -->
+<div class="modal modal-blur fade" id="modal-alerts" tabindex="-1" role="dialog" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title"><i class="ti ti-alert-triangle me-2 text-warning"></i>Historial de Alertas y Errores — {{ $machine->name }}</h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <div class="table-responsive">
+                    <table class="table table-vcenter table-striped w-100" id="alertsTable">
+                        <thead>
+                            <tr>
+                                <th>Fecha</th>
+                                <th>Nivel</th>
+                                <th>Título</th>
+                                <th class="text-end">Detalle</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @foreach($alerts as $alert)
+                            <tr>
+                                <td>{{ $alert->created_at->format('d/m/Y H:i:s') }}</td>
+                                <td>
+                                    @if($alert->level === 'danger')
+                                        <span class="badge bg-danger-lt">Error / Desconectado</span>
+                                    @else
+                                        <span class="badge bg-warning-lt">Alerta</span>
+                                    @endif
+                                </td>
+                                <td><strong>{{ $alert->title }}</strong></td>
+                                <td class="text-end">
+                                    <button type="button" class="btn btn-success btn-sm btn-view-alert-detail"
+                                            data-title="{{ $alert->title }}"
+                                            data-date="{{ $alert->created_at->format('d/m/Y H:i:s') }}"
+                                            data-level="{{ $alert->level }}"
+                                            data-message="{{ $alert->message }}">
+                                        <i class="ti ti-eye me-1"></i> Ver detalle
+                                    </button>
+                                </td>
+                            </tr>
+                            @endforeach
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-danger" data-bs-dismiss="modal">Cerrar</button>
+            </div>
+        </div>
+    </div>
+</div>
 @endsection
 
 @push('js')
+<link rel="stylesheet" href="https://cdn.datatables.net/1.13.7/css/dataTables.bootstrap5.min.css">
+<script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/jquery.dataTables.min.js"></script>
+<script src="https://cdn.datatables.net/1.13.7/js/dataTables.bootstrap5.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
 document.addEventListener('DOMContentLoaded', function () {
+    if (typeof $ !== 'undefined' && $.fn.DataTable) {
+        $('#alertsTable').DataTable({
+            order: [[0, 'desc']],
+            language: {
+                url: '//cdn.datatables.net/plug-ins/1.13.7/i18n/es-ES.json'
+            }
+        });
+    }
+
+    document.querySelectorAll('.btn-view-alert-detail').forEach(btn => {
+        btn.addEventListener('click', function () {
+            Swal.fire({
+                icon: this.dataset.level === 'danger' ? 'error' : 'warning',
+                title: this.dataset.title,
+                html: `<div class="text-start">
+                        <p class="text-muted small mb-2"><strong>Fecha:</strong> ${this.dataset.date}</p>
+                        <div class="p-3 bg-light rounded border">${this.dataset.message}</div>
+                       </div>`,
+                confirmButtonText: 'Aceptar',
+                confirmButtonColor: '#2fb344'
+            });
+        });
+    });
     const historyData = @json($history);
     const ctx = document.getElementById('networkChart');
     if (ctx && typeof Chart !== 'undefined') {

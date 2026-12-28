@@ -14,6 +14,9 @@ class Supercomputo extends Model
         'ip_address',
         'agent_port',
         'description',
+        'cpu_info',
+        'gpu_info',
+        'ram_type',
         'status',
         'last_seen_at',
     ];
@@ -30,5 +33,10 @@ class Supercomputo extends Model
     public function latestMetric(): HasOne
     {
         return $this->hasOne(SupercomputoMetric::class)->latestOfMany();
+    }
+
+    public function alerts(): HasMany
+    {
+        return $this->hasMany(SupercomputoAlert::class)->latest();
     }
 }

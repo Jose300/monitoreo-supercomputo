@@ -112,12 +112,62 @@ def get_active_users():
     return users
 
 
+def get_hardware_specs():
+    cpu_info = None
+    gpu_info = None
+    ram_type = None
+    try:
+        cores = subprocess.check_output(["nproc"], text=True).strip()
+        with open("/proc/cpuinfo", "r") as f:
+            for line in f:
+                if "model name" in line:
+                    model = line.split(":", 1)[1].strip()
+                    cpu_info = f"{model} ({cores} núcleos)"
+                    break
+    except Exception:
+        pass
+
+    try:
+        out = subprocess.check_output(
+            ["nvidia-smi", "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+            text=True,
+        ).strip()
+        if out:
+            name, mem_mb = out.splitlines()[0].split(",")
+            vram_gb = round(float(mem_mb.strip()) / 1024)
+            gpu_info = f"{name.strip()} ({vram_gb} GB)"
+    except Exception:
+        try:
+            out = subprocess.check_output(["lspci"], text=True)
+            for line in out.splitlines():
+                if "VGA compatible controller" in line or "3D controller" in line:
+                    gpu_info = line.split(":", 2)[-1].strip()
+                    break
+        except Exception:
+            pass
+
+    try:
+        out = subprocess.check_output(["dmidecode", "-t", "memory"], text=True, stderr=subprocess.DEVNULL)
+        for line in out.splitlines():
+            if "Type:" in line and "DDR" in line:
+                ram_type = line.split(":", 1)[1].strip()
+                break
+    except Exception:
+        pass
+
+    return cpu_info, gpu_info, ram_type
+
+
 class MetricsHandler(BaseHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/metrics":
             ram_total, ram_used = get_ram()
+            cpu_info, gpu_info, ram_type = get_hardware_specs()
             payload = json.dumps({
                 "physical_disks_count": get_physical_disks_count(),
+                "cpu_info": cpu_info,
+                "gpu_info": gpu_info,
+                "ram_type": ram_type,
                 "disks": get_disks(),
                 "ram_total_gb": ram_total,
                 "ram_used_gb": ram_used,

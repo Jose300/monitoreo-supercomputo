@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Models\Supercomputo;
+use App\Models\SupercomputoAlert;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Http;
 
@@ -37,6 +38,22 @@ class CheckSupercomputosCommand extends Command
             }
 
             $status = $agentOnline ? 'online' : ($reachable ? 'warning' : 'offline');
+
+            if ($status === 'warning') {
+                SupercomputoAlert::create([
+                    'supercomputo_id' => $machine->id,
+                    'level' => 'warning',
+                    'title' => 'Agente inactivo (puerto ' . $machine->agent_port . ')',
+                    'message' => "El equipo {$machine->name} ({$machine->ip_address}) responde en la red, pero el agente de métricas en el puerto {$machine->agent_port} no está activo o no responde.",
+                ]);
+            } elseif ($status === 'offline') {
+                SupercomputoAlert::create([
+                    'supercomputo_id' => $machine->id,
+                    'level' => 'danger',
+                    'title' => 'Equipo desconectado',
+                    'message' => "El equipo {$machine->name} ({$machine->ip_address}) no responde al ping ICMP ni al puerto 3389 (RDP).",
+                ]);
+            }
 
             $machine->update([
                 'status' => $status,

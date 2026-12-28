@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Supercomputo;
+use App\Models\SupercomputoAlert;
 use App\Models\SupercomputoMetric;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -32,7 +33,9 @@ class SupercomputoController extends Controller
             ->reverse()
             ->values();
 
-        return view('supercomputos.show', compact('machine', 'latestMetric', 'history'));
+        $alerts = $machine->alerts()->take(100)->get();
+
+        return view('supercomputos.show', compact('machine', 'latestMetric', 'history', 'alerts'));
     }
 
     public function store(Request $request): JsonResponse
@@ -149,6 +152,9 @@ class SupercomputoController extends Controller
             $machine->update([
                 'status' => $networkStatus === 'fluctuating' ? 'warning' : 'online',
                 'last_seen_at' => now(),
+                'cpu_info' => $agentData['cpu_info'] ?? $machine->cpu_info,
+                'gpu_info' => $agentData['gpu_info'] ?? $machine->gpu_info,
+                'ram_type' => $agentData['ram_type'] ?? $machine->ram_type,
             ]);
 
             return response()->json([
